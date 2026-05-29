@@ -341,6 +341,46 @@ func TestSwitchConfig_NoUnnecessaryBecomeLeader(t *testing.T) {
 	assert.Equal(t, uint64(1), n.cfg.Leader)
 }
 
+func TestRoleChangeIfNeed_LeaderUnchanged_SameTerm_SkipBecomeLeader(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 30, StoredIndex: 25}
+
+	oldCfg := types.Config{Role: types.RoleLeader, Leader: 1, Term: 3, Replicas: []uint64{1, 2, 3}}
+	newCfg := types.Config{Role: types.RoleUnknown, Leader: 1, Term: 3, Replicas: []uint64{1, 2, 3}}
+	n.roleChangeIfNeed(oldCfg, newCfg)
+
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+	assert.Equal(t, uint64(30), n.replicaSync[2].LastSyncIndex, "replicaSync should be preserved")
+}
+
+func TestRoleChangeIfNeed_LeaderUnchanged_DifferentTerm_CallsBecomeLeader(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 30, StoredIndex: 25}
+
+	oldCfg := types.Config{Role: types.RoleLeader, Leader: 1, Term: 3, Replicas: []uint64{1, 2, 3}}
+	newCfg := types.Config{Role: types.RoleUnknown, Leader: 1, Term: 5, Replicas: []uint64{1, 2, 3}}
+	n.roleChangeIfNeed(oldCfg, newCfg)
+
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+	assert.Equal(t, uint32(5), n.cfg.Term)
+}
+
+func TestRoleChangeIfNeed_FollowerPromotedToLeader(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeFollower(n, 3, 2)
+
+	oldCfg := types.Config{Role: types.RoleFollower, Leader: 2, Term: 3, Replicas: []uint64{1, 2, 3}}
+	newCfg := types.Config{Role: types.RoleUnknown, Leader: 1, Term: 3, Replicas: []uint64{1, 2, 3}}
+	n.roleChangeIfNeed(oldCfg, newCfg)
+
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+}
+
 func TestSwitchConfig_LeaderToUnknown_NoReset(t *testing.T) {
 	// Simulate: Node 1 is leader, ConfChange arrives with Role=Unknown, Leader=0
 	// but Node 1 is still in Replicas → should NOT call BecomeLeader (no reset)
