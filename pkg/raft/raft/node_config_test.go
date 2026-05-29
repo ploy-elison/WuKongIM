@@ -340,3 +340,32 @@ func TestSwitchConfig_NoUnnecessaryBecomeLeader(t *testing.T) {
 	assert.Equal(t, types.RoleLeader, n.cfg.Role)
 	assert.Equal(t, uint64(1), n.cfg.Leader)
 }
+
+func TestSwitchConfig_LeaderToUnknown_NoReset(t *testing.T) {
+	// Simulate: Node 1 is leader, ConfChange arrives with Role=Unknown, Leader=0
+	// but Node 1 is still in Replicas → should NOT call BecomeLeader (no reset)
+	n := newTestNode(1, []uint64{1})
+	makeLeader(n, 3)
+
+	// Pre-populate replicaSync for replica 2
+	n.replicaSync[2] = &SyncInfo{
+		LastSyncIndex: 50,
+		StoredIndex:   45,
+	}
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   0,
+		Role:     types.RoleUnknown,
+		Replicas: []uint64{1, 2},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+
+	// replicaSync should be preserved (not cleared by BecomeLeader.reset())
+	assert.NotNil(t, n.replicaSync[2], "replicaSync for replica 2 should be preserved")
+	assert.Equal(t, uint64(50), n.replicaSync[2].LastSyncIndex)
+	assert.Equal(t, uint64(45), n.replicaSync[2].StoredIndex)
+}

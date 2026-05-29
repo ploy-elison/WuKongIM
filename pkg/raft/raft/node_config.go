@@ -107,6 +107,16 @@ func (n *Node) roleChangeIfNeed(oldCfg, newCfg types.Config) {
 		if newCfg.Role == types.RoleUnknown {
 			role = oldCfg.Role
 		}
+
+		// When leader is unspecified (0) but old leader (self) is still in replicas,
+		// the leader hasn't actually changed — skip BecomeLeader to avoid reset().
+		if role == types.RoleLeader && newCfg.Leader == 0 && oldCfg.Leader == n.opts.NodeId &&
+			wkutil.ArrayContainsUint64(newCfg.Replicas, n.opts.NodeId) {
+			n.cfg.Role = types.RoleLeader
+			n.cfg.Leader = n.opts.NodeId
+			return
+		}
+
 		switch role {
 		case types.RoleLeader:
 			n.BecomeLeader(newCfg.Term)
