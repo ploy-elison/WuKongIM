@@ -29,10 +29,9 @@ func (n *Node) switchConfig(newCfg types.Config) error {
 	n.replicaSync = make(map[uint64]*SyncInfo)
 	n.resetRandomizedElectionTimeout()
 
-	// 比较角色是否发生变化
-	n.roleChangeIfNeed(oldCfg, newCfg)
-
 	n.cfg = newCfg
+	// 比较角色是否发生变化（必须在 n.cfg = newCfg 之后，因为 BecomeLeader 等方法会写 n.cfg 的字段）
+	n.roleChangeIfNeed(oldCfg, newCfg)
 
 	return nil
 }

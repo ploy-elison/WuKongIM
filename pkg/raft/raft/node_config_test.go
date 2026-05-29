@@ -136,3 +136,81 @@ func TestRoleChangeIfNeed_TermChanged(t *testing.T) {
 	n.roleChangeIfNeed(oldCfg, newCfg)
 	assert.Equal(t, uint32(5), n.cfg.Term)
 }
+
+func TestSwitchConfig_LeaderNotOverridden_WhenNewCfgHasZeroLeader(t *testing.T) {
+	n := newTestNode(1, []uint64{1})
+	makeLeader(n, 3)
+
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   0,
+		Role:     types.RoleUnknown,
+		Replicas: []uint64{1, 2},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+}
+
+func TestSwitchConfig_FollowerPreserved_WhenNewCfgHasLeader(t *testing.T) {
+	n := newTestNode(2, []uint64{1, 2})
+	makeFollower(n, 3, 1)
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   1,
+		Role:     types.RoleFollower,
+		Replicas: []uint64{1, 2},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, types.RoleFollower, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+}
+
+func TestSwitchConfig_LeaderHeartbeat_AfterConfigChange(t *testing.T) {
+	n := newTestNode(1, []uint64{1})
+	makeLeader(n, 3)
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   0,
+		Role:     types.RoleUnknown,
+		Replicas: []uint64{1, 2, 3},
+	})
+	assert.NoError(t, err)
+	assert.True(t, n.IsLeader())
+
+	// sendPing is a no-op when IsLeader() is false; verify it produces events
+	n.sendPing(All)
+	events := collectEvents(n)
+	pingCount := 0
+	for _, e := range events {
+		if e.Type == types.Ping {
+			pingCount++
+		}
+	}
+	assert.Equal(t, 2, pingCount, "leader should send pings to 2 other replicas")
+}
+
+func TestSwitchConfig_ReplicaExpansion_LeaderStable(t *testing.T) {
+	n := newTestNode(1, []uint64{1})
+	makeLeader(n, 3)
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   0,
+		Role:     types.RoleUnknown,
+		Replicas: []uint64{1, 2},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+	assert.Equal(t, []uint64{1, 2}, n.cfg.Replicas)
+}
