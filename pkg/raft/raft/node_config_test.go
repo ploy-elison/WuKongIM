@@ -214,3 +214,129 @@ func TestSwitchConfig_ReplicaExpansion_LeaderStable(t *testing.T) {
 	assert.Equal(t, uint64(1), n.cfg.Leader)
 	assert.Equal(t, []uint64{1, 2}, n.cfg.Replicas)
 }
+
+func TestSwitchConfig_ReplicaSync_PreservedWhenLeaderUnchanged(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 10, StoredIndex: 8, SyncTick: 5, GetingLogs: true, roleSwitching: true, emptySyncTick: 3, suspend: true}
+	n.replicaSync[3] = &SyncInfo{LastSyncIndex: 15, StoredIndex: 12}
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   1,
+		Role:     types.RoleLeader,
+		Replicas: []uint64{1, 2, 3},
+	})
+	assert.NoError(t, err)
+
+	assert.Equal(t, uint64(10), n.replicaSync[2].LastSyncIndex)
+	assert.Equal(t, uint64(8), n.replicaSync[2].StoredIndex)
+	assert.Equal(t, uint64(15), n.replicaSync[3].LastSyncIndex)
+	assert.Equal(t, uint64(12), n.replicaSync[3].StoredIndex)
+
+	assert.Equal(t, 0, n.replicaSync[2].SyncTick)
+	assert.False(t, n.replicaSync[2].GetingLogs)
+	assert.False(t, n.replicaSync[2].roleSwitching)
+	assert.Equal(t, 0, n.replicaSync[2].emptySyncTick)
+	assert.False(t, n.replicaSync[2].suspend)
+}
+
+func TestSwitchConfig_ReplicaSync_RemovedReplicaCleaned(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 10, StoredIndex: 8}
+	n.replicaSync[3] = &SyncInfo{LastSyncIndex: 15, StoredIndex: 12}
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   1,
+		Role:     types.RoleLeader,
+		Replicas: []uint64{1, 2},
+	})
+	assert.NoError(t, err)
+
+	assert.Contains(t, n.replicaSync, uint64(2))
+	assert.NotContains(t, n.replicaSync, uint64(3))
+}
+
+func TestSwitchConfig_ReplicaSync_ClearedOnLeaderChange(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 10, StoredIndex: 8}
+	n.replicaSync[3] = &SyncInfo{LastSyncIndex: 15, StoredIndex: 12}
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   2,
+		Role:     types.RoleFollower,
+		Replicas: []uint64{1, 2, 3},
+	})
+	assert.NoError(t, err)
+	assert.Empty(t, n.replicaSync)
+}
+
+func TestSwitchConfig_ReplicaSync_ClearedOnTermChange(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 10, StoredIndex: 8}
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     5,
+		Leader:   1,
+		Role:     types.RoleLeader,
+		Replicas: []uint64{1, 2, 3},
+	})
+	assert.NoError(t, err)
+	assert.Empty(t, n.replicaSync)
+}
+
+func TestSwitchConfig_ReplicaSync_PreservedWithZeroLeader(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 10, StoredIndex: 8}
+	n.replicaSync[3] = &SyncInfo{LastSyncIndex: 15, StoredIndex: 12}
+
+	n.cfg.Role = types.RoleUnknown
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   0,
+		Role:     types.RoleUnknown,
+		Replicas: []uint64{1, 2, 3},
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+	assert.Equal(t, uint64(10), n.replicaSync[2].LastSyncIndex)
+	assert.Equal(t, uint64(8), n.replicaSync[2].StoredIndex)
+	assert.Equal(t, uint64(15), n.replicaSync[3].LastSyncIndex)
+	assert.Equal(t, uint64(12), n.replicaSync[3].StoredIndex)
+}
+
+func TestSwitchConfig_NoUnnecessaryBecomeLeader(t *testing.T) {
+	n := newTestNode(1, []uint64{1, 2, 3})
+	makeLeader(n, 3)
+	n.replicaSync[2] = &SyncInfo{LastSyncIndex: 20, StoredIndex: 18}
+
+	n.cfg.Role = types.RoleUnknown
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   0,
+		Role:     types.RoleUnknown,
+		Replicas: []uint64{1, 2, 3},
+	})
+	assert.NoError(t, err)
+
+	assert.Len(t, n.replicaSync, 1)
+	assert.Equal(t, uint64(20), n.replicaSync[2].LastSyncIndex)
+	assert.Equal(t, uint64(18), n.replicaSync[2].StoredIndex)
+	assert.Equal(t, types.RoleLeader, n.cfg.Role)
+	assert.Equal(t, uint64(1), n.cfg.Leader)
+}

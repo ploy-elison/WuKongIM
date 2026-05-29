@@ -26,7 +26,32 @@ func (n *Node) switchConfig(newCfg types.Config) error {
 	}
 
 	n.votes = make(map[uint64]bool)
-	n.replicaSync = make(map[uint64]*SyncInfo)
+
+	effectiveNewLeader := newCfg.Leader
+	if effectiveNewLeader == 0 && wkutil.ArrayContainsUint64(newCfg.Replicas, oldCfg.Leader) {
+		effectiveNewLeader = oldCfg.Leader
+	}
+
+	if effectiveNewLeader != oldCfg.Leader || newCfg.Term != oldCfg.Term {
+		n.replicaSync = make(map[uint64]*SyncInfo)
+	} else {
+		newReplicaSet := make(map[uint64]struct{}, len(newCfg.Replicas))
+		for _, r := range newCfg.Replicas {
+			newReplicaSet[r] = struct{}{}
+		}
+		for id, info := range n.replicaSync {
+			if _, exists := newReplicaSet[id]; !exists {
+				delete(n.replicaSync, id)
+			} else {
+				info.roleSwitching = false
+				info.GetingLogs = false
+				info.emptySyncTick = 0
+				info.suspend = false
+				info.SyncTick = 0
+			}
+		}
+	}
+
 	n.resetRandomizedElectionTimeout()
 
 	n.cfg = newCfg
@@ -51,13 +76,15 @@ func (n *Node) roleChangeIfNeed(oldCfg, newCfg types.Config) {
 			if len(newCfg.Replicas) > 0 {
 				if newCfg.Leader != 0 && newCfg.Leader == n.opts.NodeId {
 					n.BecomeLeader(newCfg.Term)
+				} else if newCfg.Leader == 0 && oldCfg.Leader == n.opts.NodeId && wkutil.ArrayContainsUint64(newCfg.Replicas, n.opts.NodeId) {
+					n.cfg.Role = types.RoleLeader
+					n.cfg.Leader = n.opts.NodeId
 				} else {
 					if wkutil.ArrayContainsUint64(newCfg.Replicas, n.opts.NodeId) {
 						n.BecomeFollower(newCfg.Term, newCfg.Leader)
 					} else if wkutil.ArrayContainsUint64(newCfg.Learners, n.opts.NodeId) {
 						n.BecomeLearner(newCfg.Term, newCfg.Leader)
 					}
-
 				}
 			}
 		}
