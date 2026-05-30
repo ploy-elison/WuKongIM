@@ -78,6 +78,9 @@ func (n *Node) reset() {
 	n.syncState.replicaSync = make(map[uint64]*SyncInfo)
 	n.onlySync = false
 	n.suspend = false
+	n.syncing = false
+	n.syncRespTimeoutTick = 0
+	n.truncating = false
 	// 重置选举超时时间
 	n.resetRandomizedElectionTimeout()
 }
