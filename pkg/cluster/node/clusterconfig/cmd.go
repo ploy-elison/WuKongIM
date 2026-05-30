@@ -22,6 +22,7 @@ const (
 	CMDTypeSlotUpdate                        // 槽更新
 	CMDTypeNodeStatusChange                  // 节点状态改变
 	CMDTypeSlotStatusChange                  // 槽状态改变
+	CMDTypeNodeClusterAddrChange             // 节点集群通讯地址变更
 
 )
 
@@ -51,6 +52,8 @@ func (c CMDType) String() string {
 		return "CMDTypeNodeStatusChange"
 	case CMDTypeSlotStatusChange:
 		return "CMDTypeSlotStatusChange"
+	case CMDTypeNodeClusterAddrChange:
+		return "CMDTypeNodeClusterAddrChange"
 	}
 	return "CMDTypeUnknown"
 }
@@ -180,6 +183,15 @@ func (c *CMD) CMDContent() (string, error) {
 		return wkutil.ToJSON(map[string]interface{}{
 			"slotId": slotId,
 			"status": status,
+		}), nil
+	case CMDTypeNodeClusterAddrChange:
+		nodeId, clusterAddr, err := DecodeClusterAddrChange(c.Data)
+		if err != nil {
+			return "", err
+		}
+		return wkutil.ToJSON(map[string]interface{}{
+			"nodeId":      nodeId,
+			"clusterAddr": clusterAddr,
 		}), nil
 	}
 
@@ -341,4 +353,23 @@ func DecodeSlotStatusChange(data []byte) (uint32, types.SlotStatus, error) {
 	}
 	status, err := dec.Uint32()
 	return slotId, types.SlotStatus(status), err
+}
+
+func EncodeClusterAddrChange(nodeId uint64, clusterAddr string) ([]byte, error) {
+	enc := wkproto.NewEncoder()
+	defer enc.End()
+	enc.WriteUint64(nodeId)
+	enc.WriteString(clusterAddr)
+	return enc.Bytes(), nil
+}
+
+func DecodeClusterAddrChange(data []byte) (uint64, string, error) {
+	dec := wkproto.NewDecoder(data)
+	var err error
+	var nodeId uint64
+	if nodeId, err = dec.Uint64(); err != nil {
+		return 0, "", err
+	}
+	clusterAddr, err := dec.String()
+	return nodeId, clusterAddr, err
 }
