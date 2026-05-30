@@ -111,11 +111,13 @@ func (n *Node) sendPing(to uint64) {
 			continue
 		}
 		n.events = append(n.events, types.Event{
-			Type:  types.Ping,
-			From:  n.opts.NodeId,
-			To:    replicaId,
-			Term:  n.cfg.Term,
-			Index: n.queue.lastLogIndex,
+			Type:           types.Ping,
+			From:           n.opts.NodeId,
+			To:             replicaId,
+			Term:           n.cfg.Term,
+			Index:          n.queue.lastLogIndex,
+			CommittedIndex: n.queue.committedIndex,
+			ConfigVersion:  n.cfg.Version,
 		})
 	}
 	if len(n.cfg.Learners) > 0 {
@@ -124,11 +126,13 @@ func (n *Node) sendPing(to uint64) {
 				continue
 			}
 			n.events = append(n.events, types.Event{
-				Type:  types.Ping,
-				From:  n.opts.NodeId,
-				To:    replicaId,
-				Term:  n.cfg.Term,
-				Index: n.queue.lastLogIndex,
+				Type:           types.Ping,
+				From:           n.opts.NodeId,
+				To:             replicaId,
+				Term:           n.cfg.Term,
+				Index:          n.queue.lastLogIndex,
+				CommittedIndex: n.queue.committedIndex,
+				ConfigVersion:  n.cfg.Version,
 			})
 		}
 	}

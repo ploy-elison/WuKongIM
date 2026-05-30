@@ -206,6 +206,9 @@ func (n *Node) stepFollower(e types.Event) error {
 		n.Foucs("follower not allow propose", zap.String("key", n.Key()), zap.Int("logs", len(e.Logs)))
 	case types.Ping: // 心跳
 		n.electionElapsed = 0
+		if n.opts.Key == "clusterconfig" {
+			n.Info("stepFollower: received Ping", zap.Uint64("from", e.From), zap.Uint64("committedIndex", e.CommittedIndex), zap.Uint64("leader", n.cfg.Leader))
+		}
 		if n.cfg.Leader == None {
 			n.BecomeFollower(e.Term, e.From)
 		}

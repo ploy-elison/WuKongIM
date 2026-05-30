@@ -36,6 +36,9 @@ func (n *Node) tickFollower() {
 }
 
 func (n *Node) tickSync() {
+	if n.opts.Key == "clusterconfig" && n.syncElapsed%20 == 0 {
+		n.Info("tickSync state", zap.Bool("syncing", n.syncing), zap.Bool("truncating", n.truncating), zap.Int("syncElapsed", n.syncElapsed), zap.Int("syncInterval", n.opts.SyncIntervalTick), zap.Uint64("leader", n.cfg.Leader), zap.Bool("suspend", n.suspend))
+	}
 	if n.syncing {
 		n.syncRespTimeoutTick++
 		if n.syncRespTimeoutTick >= n.opts.SyncRespTimeoutTick {
