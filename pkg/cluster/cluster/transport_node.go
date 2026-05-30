@@ -27,6 +27,10 @@ func (n *nodeTransport) Send(event types.Event) {
 		return
 	}
 
+	if event.Type == types.NotifySync || event.Type == types.SyncReq {
+		n.Info("nodeTransport.Send", zap.Uint64("to", to), zap.Uint64("from", event.From))
+	}
+
 	node := n.s.nodeManager.node(to)
 	if node == nil {
 		n.Error("Send event to node is nil", zap.Uint64("to", to), zap.String("event", event.String()))

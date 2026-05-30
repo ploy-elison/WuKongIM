@@ -315,12 +315,19 @@ func (s *Server) addOrUpdateNodes(nodeMap map[uint64]string) {
 		existNode := s.nodeManager.node(nodeId)
 
 		if existNode != nil {
-			if existNode.addr == addr {
+			if existNode.addr == addr || addr == "" {
 				continue
 			} else {
+				s.Info("addOrUpdateNodes: addr changed, reconnecting", zap.Uint64("nodeId", nodeId), zap.String("oldAddr", existNode.addr), zap.String("newAddr", addr))
 				existNode.Stop()
 				s.nodeManager.removeNode(existNode.id)
 			}
+		} else {
+			if addr == "" {
+				s.Info("addOrUpdateNodes: skipping new node with empty addr", zap.Uint64("nodeId", nodeId))
+				continue
+			}
+			s.Info("addOrUpdateNodes: new node", zap.Uint64("nodeId", nodeId), zap.String("addr", addr))
 		}
 
 		n := NewImprovedNode(nodeId, s.serverUid(s.opts.ConfigOptions.NodeId), addr, s.opts)

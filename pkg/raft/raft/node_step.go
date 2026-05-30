@@ -221,13 +221,16 @@ func (n *Node) stepFollower(e types.Event) error {
 			n.sendConfigReq()
 		}
 	case types.NotifySync:
-		// if n.Key() == "2&ch1" {
-		// 	n.Info("NotifySync...", zap.Uint64("from", e.From), zap.Uint64("index", e.Index))
-		// }
+		if n.Key() == "clusterconfig" {
+			n.Info("stepFollower: NotifySync received", zap.Uint64("from", e.From), zap.Bool("syncingBefore", n.syncing), zap.Bool("truncating", n.truncating))
+		}
 		n.idleTick = 0
 		n.suspend = false // 解除挂起
 		n.syncing = false // NotifySync means leader has new data; reset syncing to allow immediate SyncReq
 		n.sendSyncReq()
+		if n.Key() == "clusterconfig" {
+			n.Info("stepFollower: after sendSyncReq", zap.Bool("syncingAfter", n.syncing), zap.Int("eventsCount", len(n.events)))
+		}
 		n.advance()
 	case types.SyncResp: // 同步返回
 		n.electionElapsed = 0

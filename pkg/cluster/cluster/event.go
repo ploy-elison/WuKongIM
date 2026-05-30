@@ -59,6 +59,10 @@ func (s *Server) onNodeMessage(_ gnet.Conn, m *proto.Message) {
 		return
 	}
 
+	if event.Type == rafttype.SyncReq {
+		s.Info("onNodeMessage: received SyncReq", zap.Uint64("from", event.From), zap.Uint64("index", event.Index))
+	}
+
 	if trace.GlobalTrace != nil && event.Type == rafttype.SyncReq {
 		trace.GlobalTrace.Metrics.Cluster().MsgSyncIncomingCountAdd(trace.ClusterKindConfig, 1)
 		trace.GlobalTrace.Metrics.Cluster().MsgSyncIncomingBytesAdd(trace.ClusterKindConfig, int64(m.Size()))

@@ -184,9 +184,7 @@ func (s *Server) StepRaftEvent(e rafttypes.Event) {
 	if s.raft == nil {
 		return
 	}
-	if e.Type == rafttypes.SyncReq || e.Type == rafttypes.SyncResp {
-		s.Info("StepRaftEvent", zap.String("type", e.Type.String()), zap.Uint64("from", e.From), zap.Uint64("to", e.To), zap.Uint64("index", e.Index))
-	}
+	s.Info("StepRaftEvent", zap.String("type", e.Type.String()), zap.Uint64("from", e.From), zap.Uint64("to", e.To), zap.Uint64("index", e.Index))
 	s.raft.Step(e)
 }
 

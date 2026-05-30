@@ -219,6 +219,9 @@ func (r *Raft) loop() {
 func (r *Raft) readyEvents() {
 	events := r.node.Ready()
 	for _, e := range events {
+		if r.opts.Key == "clusterconfig" && (e.Type == types.NotifySync || e.Type == types.SyncReq) {
+			r.node.Info("readyEvents: dispatching", zap.String("type", e.Type.String()), zap.Uint64("to", e.To), zap.Uint64("from", e.From), zap.Uint64("index", e.Index))
+		}
 		switch e.Type {
 		case types.StoreReq: // 处理存储请求
 			r.node.KeepAlive()
