@@ -81,6 +81,7 @@ func (s *Server) loopEvent() {
 func (s *Server) handleEvents() {
 
 	// 如果没有领导节点，则不处理事件
+	
 	if s.cfgServer.LeaderId() == 0 {
 		return
 	}
