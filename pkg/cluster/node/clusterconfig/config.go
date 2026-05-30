@@ -144,9 +144,23 @@ func (c *Config) hasNode(id uint64) bool {
 func (c *Config) addOrUpdateNode(node *types.Node) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for i, n := range c.cfg.Nodes {
+	for _, n := range c.cfg.Nodes {
 		if n.Id == node.Id {
-			c.cfg.Nodes[i] = node
+			// Merge fields: preserve existing non-empty metadata when
+			// the incoming node has empty values (partial update).
+			if node.ClusterAddr != "" {
+				n.ClusterAddr = node.ClusterAddr
+			}
+			if node.ApiServerAddr != "" {
+				n.ApiServerAddr = node.ApiServerAddr
+			}
+			if node.Status != 0 {
+				n.Status = node.Status
+			}
+			n.AllowVote = node.AllowVote
+			if node.Role != 0 {
+				n.Role = node.Role
+			}
 			return
 		}
 	}
@@ -163,9 +177,23 @@ func (c *Config) addNode(node *types.Node) {
 func (c *Config) updateNode(n *types.Node) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for i, node := range c.cfg.Nodes {
+	for _, node := range c.cfg.Nodes {
 		if node.Id == n.Id {
-			c.cfg.Nodes[i] = n
+			// Merge fields: preserve existing non-empty metadata
+			if n.ClusterAddr != "" {
+				node.ClusterAddr = n.ClusterAddr
+			}
+			if n.ApiServerAddr != "" {
+				node.ApiServerAddr = n.ApiServerAddr
+			}
+			if n.Status != 0 {
+				node.Status = n.Status
+			}
+			node.AllowVote = n.AllowVote
+			if n.Role != 0 {
+				node.Role = n.Role
+			}
+			node.Online = n.Online
 			return
 		}
 	}
