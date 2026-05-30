@@ -53,8 +53,10 @@ func (n *Node) switchConfig(newCfg types.Config) error {
 		for _, r := range newCfg.Replicas {
 			if _, exists := n.replicaSync[r]; !exists && r != n.opts.NodeId {
 				n.replicaSync[r] = &SyncInfo{}
+				n.Info("switchConfig: added SyncInfo for new replica", zap.Uint64("replicaId", r), zap.Uint64s("replicas", newCfg.Replicas))
 			}
 		}
+		n.Info("switchConfig: replicaSync state", zap.Int("syncEntries", len(n.replicaSync)), zap.Uint64s("replicas", newCfg.Replicas), zap.Uint64("effectiveLeader", effectiveNewLeader))
 	}
 
 	n.resetRandomizedElectionTimeout()
@@ -119,21 +121,34 @@ func (n *Node) roleChangeIfNeed(oldCfg, newCfg types.Config) {
 			newCfg.Term == oldCfg.Term {
 			n.cfg.Role = types.RoleLeader
 			n.cfg.Leader = n.opts.NodeId
+			n.Info("roleChangeIfNeed: skip BecomeLeader, preserved leader state", zap.Uint64("leader", n.cfg.Leader), zap.Uint64s("replicas", newCfg.Replicas))
 			return
 		}
+
+		n.Info("roleChangeIfNeed: NOT skipping", zap.String("role", role.String()), zap.Uint64("effectiveLeader", effectiveLeader), zap.Uint64("nodeId", n.opts.NodeId), zap.String("oldRole", oldCfg.Role.String()), zap.Uint64("oldLeader", oldCfg.Leader), zap.Uint32("oldTerm", oldCfg.Term), zap.Uint32("newTerm", newCfg.Term))
 
 		if effectiveLeader == n.opts.NodeId {
 			n.BecomeLeader(newCfg.Term)
 			return
 		}
 
+		// If node is in replicas but inferred role is Learner, promote to Follower.
+		// This happens when a Learner is promoted (removed from Learners, added to Replicas)
+		// but configToRaftConfig returns Role=Unknown, so role falls back to oldRole=Learner.
+		if role == types.RoleLearner && wkutil.ArrayContainsUint64(newCfg.Replicas, n.opts.NodeId) &&
+			!wkutil.ArrayContainsUint64(newCfg.Learners, n.opts.NodeId) {
+			n.Info("roleChangeIfNeed: promoting Learner to Follower (node in replicas, not in learners)",
+				zap.Uint64("nodeId", n.opts.NodeId), zap.Uint64("effectiveLeader", effectiveLeader))
+			role = types.RoleFollower
+		}
+
 		switch role {
 		case types.RoleLeader:
 			n.BecomeLeader(newCfg.Term)
 		case types.RoleFollower:
-			n.BecomeFollower(newCfg.Term, newCfg.Leader)
+			n.BecomeFollower(newCfg.Term, effectiveLeader)
 		case types.RoleLearner:
-			n.BecomeLearner(newCfg.Term, newCfg.Leader)
+			n.BecomeLearner(newCfg.Term, effectiveLeader)
 		}
 	}
 }
