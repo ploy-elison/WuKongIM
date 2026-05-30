@@ -50,6 +50,11 @@ func (n *Node) switchConfig(newCfg types.Config) error {
 				info.SyncTick = 0
 			}
 		}
+		for _, r := range newCfg.Replicas {
+			if _, exists := n.replicaSync[r]; !exists && r != n.opts.NodeId {
+				n.replicaSync[r] = &SyncInfo{}
+			}
+		}
 	}
 
 	n.resetRandomizedElectionTimeout()

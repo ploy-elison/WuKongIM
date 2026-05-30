@@ -1,0 +1,31 @@
+FROM golang:1.23 AS build
+
+ENV GO111MODULE=on
+
+WORKDIR /go/cache
+ADD go.mod .
+ADD go.sum .
+RUN go mod download
+
+WORKDIR /go/release
+ADD . .
+
+# Create placeholder web/dist and demo dirs for go:embed (skipping frontend build)
+RUN mkdir -p web/dist demo/chatdemo/dist && \
+    echo '<!DOCTYPE html><html><body>WuKongIM</body></html>' > web/dist/index.html && \
+    echo '<!DOCTYPE html><html><body>ChatDemo</body></html>' > demo/chatdemo/dist/index.html
+
+RUN GIT_COMMIT=$(git rev-parse HEAD) && \
+    GIT_COMMIT_DATE=$(git log --date=iso8601-strict -1 --pretty=%ct) && \
+    GIT_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0-dev") && \
+    GIT_TREE_STATE=$(test -n "`git status --porcelain`" && echo "dirty" || echo "clean") && \
+    CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -extldflags '-static' -X main.Commit=$GIT_COMMIT -X main.CommitDate=$GIT_COMMIT_DATE -X main.Version=$GIT_VERSION -X main.TreeState=$GIT_TREE_STATE" -installsuffix cgo -o app ./main.go
+
+FROM alpine AS prod
+COPY --from=build /etc/passwd /etc/passwd
+COPY --from=build /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+WORKDIR /home
+COPY --from=build /go/release/app /home
+COPY --from=build /go/release/config/wk.yaml /root/wukongim/wk.yaml
+ENTRYPOINT ["/home/app","--config=/root/wukongim/wk.yaml","--ignoreMissingConfig=true"]

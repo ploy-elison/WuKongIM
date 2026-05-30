@@ -334,9 +334,10 @@ func TestSwitchConfig_NoUnnecessaryBecomeLeader(t *testing.T) {
 	})
 	assert.NoError(t, err)
 
-	assert.Len(t, n.replicaSync, 1)
+	assert.Len(t, n.replicaSync, 2)
 	assert.Equal(t, uint64(20), n.replicaSync[2].LastSyncIndex)
 	assert.Equal(t, uint64(18), n.replicaSync[2].StoredIndex)
+	assert.NotNil(t, n.replicaSync[3], "new replica 3 should have SyncInfo entry")
 	assert.Equal(t, types.RoleLeader, n.cfg.Role)
 	assert.Equal(t, uint64(1), n.cfg.Leader)
 }
@@ -379,6 +380,22 @@ func TestRoleChangeIfNeed_FollowerPromotedToLeader(t *testing.T) {
 
 	assert.Equal(t, types.RoleLeader, n.cfg.Role)
 	assert.Equal(t, uint64(1), n.cfg.Leader)
+}
+
+func TestSwitchConfig_NewReplica_GetsSyncInfo(t *testing.T) {
+	n := newTestNode(1, []uint64{1})
+	makeLeader(n, 3)
+
+	err := n.switchConfig(types.Config{
+		Version:  1,
+		Term:     3,
+		Leader:   0,
+		Role:     types.RoleUnknown,
+		Replicas: []uint64{1, 2},
+	})
+	assert.NoError(t, err)
+	assert.Contains(t, n.replicaSync, uint64(2), "new replica should have a SyncInfo entry")
+	assert.NotNil(t, n.replicaSync[2])
 }
 
 func TestSwitchConfig_LeaderToUnknown_NoReset(t *testing.T) {
