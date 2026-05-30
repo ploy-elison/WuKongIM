@@ -9,7 +9,6 @@ import (
 	"github.com/WuKongIM/WuKongIM/pkg/cluster/node/clusterconfig/key"
 	"github.com/WuKongIM/WuKongIM/pkg/raft/types"
 	"github.com/WuKongIM/WuKongIM/pkg/wklog"
-	"github.com/WuKongIM/WuKongIM/pkg/wkutil"
 	"github.com/cockroachdb/pebble"
 	"go.uber.org/zap"
 )
@@ -101,22 +100,8 @@ func (p *PebbleShardLogStorage) Apply(logs []types.Log) error {
 }
 
 func (p *PebbleShardLogStorage) SaveConfig(cfg types.Config) error {
-	if !p.s.config.hasWillJoinNode() {
-		p.Info("not has will join node", zap.String("cfg", cfg.String()))
-		return nil
-	}
-
-	willNodes := p.s.config.willJoinNodes()
-
-	for _, willNode := range willNodes {
-		if wkutil.ArrayContainsUint64(cfg.Replicas, willNode.Id) {
-			err := p.s.ProposeJoining(willNode.Id)
-			if err != nil {
-				return err
-			}
-		}
-	}
-
+	// WillJoin→Joining 的转换已移至 event handler 中异步处理，
+	// 避免在 raft pool goroutine 内同步调用 ProposeUntilApplied 导致阻塞。
 	return nil
 }
 

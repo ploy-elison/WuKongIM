@@ -206,11 +206,6 @@ func (c *Config) updateNodeJoining(nodeId uint64) {
 			break
 		}
 	}
-	c.cfg.Learners = wkutil.RemoveUint64(c.cfg.Learners, nodeId)
-	if c.cfg.MigrateTo == nodeId {
-		c.cfg.MigrateTo = 0
-		c.cfg.MigrateFrom = 0
-	}
 }
 
 func (c *Config) updateNodeJoined(nodeId uint64, slots []*types.Slot) {
@@ -221,6 +216,12 @@ func (c *Config) updateNodeJoined(nodeId uint64, slots []*types.Slot) {
 			node.Status = types.NodeStatus_NodeStatusJoined
 			break
 		}
+	}
+
+	c.cfg.Learners = wkutil.RemoveUint64(c.cfg.Learners, nodeId)
+	if c.cfg.MigrateTo == nodeId {
+		c.cfg.MigrateTo = 0
+		c.cfg.MigrateFrom = 0
 	}
 
 	for _, slot := range slots {

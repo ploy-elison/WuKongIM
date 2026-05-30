@@ -99,8 +99,15 @@ func (s *Server) handleEvents() {
 
 	if s.cfgServer.IsLeader() {
 
+		// 处理 WillJoin 状态的节点，转换为 Joining
+		err := s.handleNodeWillJoin()
+		if err != nil {
+			s.Error("handleNodeWillJoin failed", zap.Error(err))
+			return
+		}
+
 		// 处理节点加入
-		err := s.handleNodeJoining()
+		err = s.handleNodeJoining()
 		if err != nil {
 			s.Error("handleJoinNode failed", zap.Error(err))
 			return
