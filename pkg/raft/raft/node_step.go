@@ -148,18 +148,20 @@ func (n *Node) stepLeader(e types.Event) error {
 
 	case types.StoreResp: // 异步存储日志返回
 		n.queue.appending = false
-		// if n.Key() == "clusterconfig" {
-		// 	n.Info("StoreResp...", zap.Uint64("from", e.From), zap.Uint64("index", e.Index))
-		// }
+		if n.Key() == "clusterconfig" {
+			n.Info("StoreResp", zap.Uint64("index", e.Index), zap.Uint64("storedIndex", n.queue.storedIndex), zap.Int("quorum", n.quorum()))
+		}
 		if e.Reason == types.ReasonOk {
 			if e.Index > n.queue.lastLogIndex {
 				n.Panic("invalid append response", zap.Uint64("index", e.Index), zap.Uint64("lastLogIndex", n.queue.lastLogIndex))
 			}
 			n.queue.storeTo(e.Index)
-			if n.quorum() <= 1 {
-				// 如果少于或等于一个节点，那么直接提交
-				n.updateLeaderCommittedIndex()
-			}
+			// Always try to update committed index after store.
+			// For single node (quorum<=1) this commits directly.
+			// For multi-node, a follower's SyncReq may have arrived before
+			// this StoreResp, so the leader already has a valid matchIndex
+			// but couldn't commit because storedIndex was stale.
+			n.updateLeaderCommittedIndex()
 			// 通知副本过来同步日志
 			n.sendNotifySync(All)
 			n.advance()
@@ -237,9 +239,9 @@ func (n *Node) stepFollower(e types.Event) error {
 
 		switch e.Reason {
 		case types.ReasonOk:
-			// if n.Key() == "clusterconfig" {
+			if n.Key() == "clusterconfig" {
 			// 	n.Info("SyncResp...", zap.Uint64("from", e.From), zap.Uint64("index", e.Index), zap.Int("len", len(e.Logs)))
-			// }
+				}
 			if len(e.Logs) > 0 {
 				err := n.queue.append(e.Logs...)
 				if err != nil {
@@ -255,9 +257,9 @@ func (n *Node) stepFollower(e types.Event) error {
 			n.updateFollowCommittedIndex(e.CommittedIndex) // 更新提交索引
 
 		case types.ReasonTruncate:
-			// if n.Key() == "clusterconfig" {
+			if n.Key() == "clusterconfig" {
 			// 	n.Info("truncating...", zap.Bool("truncating", n.truncating), zap.Uint64("from", e.From), zap.Uint64("index", e.Index), zap.Int("len", len(e.Logs)))
-			// }
+				}
 			if n.truncating {
 				return nil
 			}
@@ -340,9 +342,9 @@ func (n *Node) stepLearner(e types.Event) error {
 		}
 
 		if e.Reason == types.ReasonOk {
-			// if n.Key() == "clusterconfig" {
+			if n.Key() == "clusterconfig" {
 			// 	n.Info("SyncResp...", zap.Uint64("from", e.From), zap.Uint64("index", e.Index), zap.Int("len", len(e.Logs)))
-			// }
+				}
 			if len(e.Logs) > 0 {
 				err := n.queue.append(e.Logs...)
 				if err != nil {
@@ -472,6 +474,13 @@ func (n *Node) updateSyncInfo(e types.Event) {
 // 更新领导的提交索引
 func (n *Node) updateLeaderCommittedIndex() bool {
 	newCommitted := n.committedIndexForLeader() // 通过副本同步信息计算领导已提交下标
+	if n.opts.Key == "clusterconfig" {
+		syncInfos := make(map[uint64]uint64)
+		for id, si := range n.replicaSync {
+			syncInfos[id] = si.StoredIndex
+		}
+		n.Info("updateLeaderCommittedIndex", zap.Uint64("newCommitted", newCommitted), zap.Uint64("currentCommitted", n.queue.committedIndex), zap.Uint64("storedIndex", n.queue.storedIndex), zap.Any("syncInfos", syncInfos), zap.Int("quorum", n.quorum()))
+	}
 	updated := false
 	if newCommitted > n.queue.committedIndex {
 		n.queue.committedIndex = newCommitted
